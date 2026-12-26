@@ -1,0 +1,318 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(ownerUid) {
+      return isSignedIn() && request.auth.uid == ownerUid;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidString(data.email, 0, 180)
+        && isValidString(data.displayName, 1, 100)
+        && data.role in ['elderly', 'family'];
+    }
+
+    function isValidElderlyProfile(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'preferredName', 'assistantPersonality', 'voiceName',
+          'privacyShareSummaries', 'privacyAllowRawAudio', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'fullName', 'preferredName', 'age', 'city',
+          'emergencyContactName', 'emergencyContactPhone',
+          'assistantPersonality', 'voiceName',
+          'privacyShareSummaries', 'privacyAllowRawAudio', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && (!('fullName' in data) || isValidString(data.fullName, 0, 100))
+        && isValidString(data.preferredName, 0, 60)
+        && (!('age' in data) || isValidString(data.age, 0, 10))
+        && (!('city' in data) || isValidString(data.city, 0, 80))
+        && (!('emergencyContactName' in data) || isValidString(data.emergencyContactName, 0, 100))
+        && (!('emergencyContactPhone' in data) || isValidString(data.emergencyContactPhone, 0, 30))
+        && data.assistantPersonality in ['warm', 'cheerful', 'calm']
+        && data.voiceName in ['Zephyr', 'Kore', 'Aoede', 'Puck', 'Charon', 'Fenrir']
+        && data.privacyShareSummaries is bool
+        && data.privacyAllowRawAudio is bool;
+    }
+
+    function isValidFamilyRelationship(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'caregiverName', 'caregiverEmail', 'relationship',
+          'status', 'canViewSummaries', 'canManageEmergency', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'caregiverName', 'caregiverEmail', 'relationship',
+          'status', 'canViewSummaries', 'canManageEmergency', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && isValidString(data.caregiverName, 1, 100)
+        && isValidString(data.caregiverEmail, 3, 180)
+        && isValidString(data.relationship, 1, 40)
+        && data.status in ['pending', 'active', 'revoked']
+        && data.canViewSummaries is bool
+        && data.canManageEmergency is bool;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'title', 'engine', 'messageCount',
+          'status', 'sharedWithFamily', 'startedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'title', 'summary', 'mood', 'engine', 'messageCount',
+          'status', 'sharedWithFamily', 'startedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && isValidString(data.title, 1, 120)
+        && (!('summary' in data) || isValidString(data.summary, 0, 800))
+        && (!('mood' in data) || isValidString(data.mood, 0, 40))
+        && data.engine in ['gemini-live', 'gemini-interactions']
+        && data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 500
+        && data.status in ['active', 'ended']
+        && data.sharedWithFamily is bool
+        && data.startedAtMs is number;
+    }
+
+    function isValidConversationMessage(data, convId) {
+      return data.keys().hasAll([
+          'ownerUid', 'conversationId', 'role', 'text',
+          'interrupted', 'source', 'sentAtMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'conversationId', 'role', 'text',
+          'interrupted', 'source', 'sentAtMs', 'createdAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && isValidId(data.conversationId)
+        && data.conversationId == convId
+        && data.role in ['user', 'assistant']
+        && isValidString(data.text, 1, 2000)
+        && data.interrupted is bool
+        && data.source in ['voice', 'text']
+        && data.sentAtMs is number;
+    }
+
+    function isValidVoiceProfile(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'label', 'provider', 'externalVoiceId',
+          'sampleDurationSec', 'qualityScore', 'consentId', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'label', 'provider', 'externalVoiceId',
+          'sampleDurationSec', 'qualityScore', 'consentId', 'status', 'createdAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && isValidString(data.label, 1, 80)
+        && data.provider in ['gemini-live', 'elevenlabs']
+        && isValidString(data.externalVoiceId, 0, 120)
+        && data.sampleDurationSec is number && data.sampleDurationSec >= 0 && data.sampleDurationSec <= 600
+        && data.qualityScore is number && data.qualityScore >= 0 && data.qualityScore <= 100
+        && isValidId(data.consentId)
+        && data.status in ['draft', 'ready', 'provider_unconfigured'];
+    }
+
+    function isValidConsentRecord(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'consentType', 'granted', 'consentTextVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'consentType', 'granted', 'consentTextVersion', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.consentType in [
+          'microphone_session', 'transcript_storage', 'family_summary_sharing', 'voice_customization'
+        ]
+        && data.granted is bool
+        && isValidString(data.consentTextVersion, 1, 32);
+    }
+
+    function isValidTestRun(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'suiteName', 'passedCount', 'totalCount', 'summary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'suiteName', 'passedCount', 'totalCount', 'summary', 'createdAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && isValidString(data.suiteName, 1, 100)
+        && data.passedCount is number && data.passedCount >= 0 && data.passedCount <= 50
+        && data.totalCount is number && data.totalCount >= 1 && data.totalCount <= 50
+        && isValidString(data.summary, 0, 500);
+    }
+
+    // 1. Users (PII strictly restricted to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isVerified() && isValidId(userId) && userId == request.auth.uid
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Elderly profiles
+    match /elderly_profiles/{profileId} {
+      allow get: if isValidId(profileId) && isOwner(profileId);
+      allow create: if isVerified() && isValidId(profileId) && profileId == request.auth.uid
+        && isValidElderlyProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(profileId) && isOwner(existing().ownerUid)
+        && isValidElderlyProfile(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'preferredName', 'age', 'city',
+          'emergencyContactName', 'emergencyContactPhone',
+          'assistantPersonality', 'voiceName',
+          'privacyShareSummaries', 'privacyAllowRawAudio', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(profileId) && isOwner(existing().ownerUid);
+    }
+
+    // 3. Family relationships
+    match /family_relationships/{relId} {
+      allow get: if isValidId(relId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(relId)
+        && isValidFamilyRelationship(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(relId) && isOwner(existing().ownerUid)
+        && isValidFamilyRelationship(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'caregiverName', 'caregiverEmail', 'relationship',
+          'status', 'canViewSummaries', 'canManageEmergency', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(relId) && isOwner(existing().ownerUid);
+    }
+
+    // 4. Conversations & Messages subcollection (Master Gate parent lookup)
+    match /conversations/{convId} {
+      allow get: if isValidId(convId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(convId)
+        && isValidConversation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(convId) && isOwner(existing().ownerUid)
+        && isValidConversation(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'summary', 'mood', 'messageCount', 'status', 'sharedWithFamily', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(convId) && isOwner(existing().ownerUid);
+
+      match /messages/{messageId} {
+        allow get: if isValidId(convId) && isValidId(messageId) && isOwner(existing().ownerUid);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+        allow create: if isVerified() && isValidId(convId) && isValidId(messageId)
+          && isValidConversationMessage(incoming(), convId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/conversations/$(convId))
+          && getAfter(/databases/$(database)/documents/conversations/$(convId)).data.ownerUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(convId) && isValidId(messageId) && isOwner(existing().ownerUid);
+      }
+    }
+
+    // 5. Voice Profiles (metadata only, references explicit consentId)
+    match /voice_profiles/{voiceId} {
+      allow get: if isValidId(voiceId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(voiceId)
+        && isValidVoiceProfile(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/consent_records/$(incoming().consentId))
+        && get(/databases/$(database)/documents/consent_records/$(incoming().consentId)).data.ownerUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(voiceId) && isOwner(existing().ownerUid);
+    }
+
+    // 6. Consent Records
+    match /consent_records/{consentId} {
+      allow get: if isValidId(consentId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(consentId)
+        && isValidConsentRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(consentId) && isOwner(existing().ownerUid)
+        && isValidConsentRecord(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().consentType == existing().consentType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['granted', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 7. ISEF Test Runs
+    match /test_runs/{runId} {
+      allow get: if isValidId(runId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(runId)
+        && isValidTestRun(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(runId) && isOwner(existing().ownerUid);
+    }
+  }
+}

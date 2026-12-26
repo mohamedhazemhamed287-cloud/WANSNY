@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Account metadata and PII isolated to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["elderly", "family"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "ElderlyProfile": {
+      "title": "ElderlyProfile",
+      "description": "Elderly user preferences, assistant personality, voice selection, privacy flags, and emergency contact.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "preferredName": { "type": "string", "maxLength": 60 },
+        "age": { "type": "string", "maxLength": 10 },
+        "city": { "type": "string", "maxLength": 80 },
+        "emergencyContactName": { "type": "string", "maxLength": 100 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 30 },
+        "assistantPersonality": { "type": "string", "enum": ["warm", "cheerful", "calm"] },
+        "voiceName": { "type": "string", "enum": ["Zephyr", "Kore", "Aoede", "Puck", "Charon", "Fenrir"] },
+        "privacyShareSummaries": { "type": "boolean" },
+        "privacyAllowRawAudio": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "preferredName", "assistantPersonality", "voiceName", "privacyShareSummaries", "privacyAllowRawAudio", "createdAt", "updatedAt"]
+    },
+    "FamilyRelationship": {
+      "title": "FamilyRelationship",
+      "description": "Authorized caregiver relationship linked to an elderly user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caregiverName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "caregiverEmail": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "relationship": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "active", "revoked"] },
+        "canViewSummaries": { "type": "boolean" },
+        "canManageEmergency": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "caregiverName", "caregiverEmail", "relationship", "status", "canViewSummaries", "canManageEmergency", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Voice or text conversation session summary belonging to an elderly user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 800 },
+        "mood": { "type": "string", "maxLength": 40 },
+        "engine": { "type": "string", "enum": ["gemini-live", "gemini-interactions"] },
+        "messageCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "sharedWithFamily": { "type": "boolean" },
+        "startedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "title", "engine", "messageCount", "status", "sharedWithFamily", "startedAtMs", "createdAt", "updatedAt"]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Individual transcript turn inside a conversation subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "interrupted": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["voice", "text"] },
+        "sentAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "conversationId", "role", "text", "interrupted", "source", "sentAtMs", "createdAt"]
+    },
+    "VoiceProfile": {
+      "title": "VoiceProfile",
+      "description": "Voice Studio profile metadata referencing explicit consent (no raw audio blobs stored).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "provider": { "type": "string", "enum": ["gemini-live", "elevenlabs"] },
+        "externalVoiceId": { "type": "string", "maxLength": 120 },
+        "sampleDurationSec": { "type": "number" },
+        "qualityScore": { "type": "number" },
+        "consentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["draft", "ready", "provider_unconfigured"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "label", "provider", "externalVoiceId", "sampleDurationSec", "qualityScore", "consentId", "status", "createdAt"]
+    },
+    "ConsentRecord": {
+      "title": "ConsentRecord",
+      "description": "Explicit privacy and audio consent record granted or revoked by the user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consentType": { "type": "string", "enum": ["microphone_session", "transcript_storage", "family_summary_sharing", "voice_customization"] },
+        "granted": { "type": "boolean" },
+        "consentTextVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "consentType", "granted", "consentTextVersion", "createdAt", "updatedAt"]
+    },
+    "TestRun": {
+      "title": "TestRun",
+      "description": "Recorded ISEF voice companion diagnostic test suite run.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "suiteName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "passedCount": { "type": "number" },
+        "totalCount": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "suiteName", "passedCount", "totalCount", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User account info isolated to owner."
+    },
+    "/elderly_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/ElderlyProfile" },
+      "description": "Elderly profile settings, personality, voice, and emergency contact."
+    },
+    "/family_relationships/{relId}": {
+      "schema": { "$ref": "#/entities/FamilyRelationship" },
+      "description": "Authorized caregiver links owned by the elderly user."
+    },
+    "/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Conversation history sessions."
+    },
+    "/conversations/{convId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "Individual transcript turns inside a conversation."
+    },
+    "/voice_profiles/{voiceId}": {
+      "schema": { "$ref": "#/entities/VoiceProfile" },
+      "description": "Voice Studio profile records referencing consent."
+    },
+    "/consent_records/{consentId}": {
+      "schema": { "$ref": "#/entities/ConsentRecord" },
+      "description": "Explicit user consent records."
+    },
+    "/test_runs/{runId}": {
+      "schema": { "$ref": "#/entities/TestRun" },
+      "description": "Recorded real ISEF diagnostic test run results."
+    }
+  }
+}

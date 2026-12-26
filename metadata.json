@@ -1,0 +1,6 @@
+{
+  "name": "WANSNY – ونسني",
+  "description": "رفيق صوتي ذكي باللهجة المصرية لكبار السن — ونسني.. سلامة وراحة وحياة.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

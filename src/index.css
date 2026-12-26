@@ -1,0 +1,555 @@
+@import "tailwindcss";
+
+@theme {
+  --color-wansny-orange: #f58220;
+  --color-wansny-orange-deep: #e86a0a;
+  --color-wansny-green: #27613d;
+  --color-wansny-cream: #fff8ef;
+  --color-wansny-surface: #ffffff;
+  --color-wansny-ink: #263329;
+  --color-wansny-muted: #5a6a5e;
+  --font-display: "Cairo", system-ui, sans-serif;
+  --font-body: "Tajawal", "Cairo", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    direction: rtl;
+    font-family: var(--font-body);
+    background-color: #fff8ef;
+    color: #263329;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #f58220;
+  }
+
+  :focus-visible {
+    outline: 2px solid #e86a0a;
+    outline-offset: 2px;
+  }
+}
+
+/* Custom ambient keyframes (compositor-only transform & opacity) */
+@keyframes wansny-orb-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.78;
+  }
+  33% {
+    transform: translate3d(-42px, 28px, 0) scale(1.08);
+    opacity: 0.96;
+  }
+  66% {
+    transform: translate3d(18px, 46px, 0) scale(0.95);
+    opacity: 0.68;
+  }
+}
+
+@keyframes wansny-orb-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.72;
+  }
+  40% {
+    transform: translate3d(38px, -30px, 0) scale(1.07);
+    opacity: 0.92;
+  }
+  72% {
+    transform: translate3d(-22px, -16px, 0) scale(0.96);
+    opacity: 0.62;
+  }
+}
+
+@keyframes wansny-orb-c {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.62;
+  }
+  50% {
+    transform: translate3d(30px, 24px, 0) scale(1.1);
+    opacity: 0.85;
+  }
+}
+
+@keyframes wansny-orb-d {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.58;
+  }
+  45% {
+    transform: translate3d(-34px, -20px, 0) scale(1.09);
+    opacity: 0.82;
+  }
+}
+
+@keyframes wansny-wave-drift {
+  0%, 100% {
+    transform: translate3d(-4%, 0, 0) scale(1.04);
+  }
+  50% {
+    transform: translate3d(4%, -2%, 0) scale(1.1);
+  }
+}
+
+@keyframes wansny-wave-diagonal {
+  0%, 100% {
+    transform: translate3d(3%, 2%, 0) rotate(-3deg) scale(1.08);
+    opacity: 0.62;
+  }
+  50% {
+    transform: translate3d(-3%, -2%, 0) rotate(2deg) scale(1.12);
+    opacity: 0.88;
+  }
+}
+
+@keyframes wansny-ribbon-slow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-3.5%, 8px, 0);
+  }
+}
+
+@keyframes wansny-ribbon-alt {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(3.5%, -7px, 0);
+  }
+}
+
+@keyframes wansny-light-sweep {
+  0% {
+    transform: translate3d(-18%, -12%, 0) rotate(-18deg);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.45;
+  }
+  55% {
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate3d(22%, 14%, 0) rotate(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes wansny-light-glow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes wansny-leaf-float-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  35% {
+    transform: translate3d(12px, -16px, 0) rotate(5deg);
+  }
+  70% {
+    transform: translate3d(-10px, 10px, 0) rotate(-4deg);
+  }
+}
+
+@keyframes wansny-leaf-float-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  40% {
+    transform: translate3d(-14px, 14px, 0) rotate(-6deg);
+  }
+  75% {
+    transform: translate3d(9px, -12px, 0) rotate(4deg);
+  }
+}
+
+@keyframes wansny-particle-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.95);
+    opacity: 0.14;
+  }
+  50% {
+    transform: translate3d(10px, -24px, 0) scale(1.12);
+    opacity: 0.42;
+  }
+}
+
+@keyframes wansny-particle-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.16;
+  }
+  50% {
+    transform: translate3d(-12px, -18px, 0) scale(0.9);
+    opacity: 0.36;
+  }
+}
+
+@keyframes wansny-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes wansny-ripple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+.wansny-orb-a {
+  animation: wansny-orb-a 24s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-orb-b {
+  animation: wansny-orb-b 30s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-orb-c {
+  animation: wansny-orb-c 36s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-orb-d {
+  animation: wansny-orb-d 27s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-wave-layer-1 {
+  animation: wansny-wave-drift 34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.wansny-wave-layer-2 {
+  animation: wansny-wave-diagonal 42s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-ribbon-1 {
+  animation: wansny-ribbon-slow 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.wansny-ribbon-2 {
+  animation: wansny-ribbon-alt 32s ease-in-out infinite;
+  will-change: transform;
+}
+
+.wansny-light-sweep {
+  animation: wansny-light-sweep 28s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-light-glow {
+  animation: wansny-light-glow 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-leaf-a {
+  animation: wansny-leaf-float-a 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.wansny-leaf-b {
+  animation: wansny-leaf-float-b 28s ease-in-out infinite;
+  will-change: transform;
+}
+
+.wansny-particle-a {
+  animation: wansny-particle-a 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-particle-b {
+  animation: wansny-particle-b 20s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Living Light Flow layer keyframes & classes */
+@keyframes wansny-trail-travel-1 {
+  0% {
+    stroke-dasharray: 185 1000;
+    stroke-dashoffset: 220;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.92;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    stroke-dasharray: 185 1000;
+    stroke-dashoffset: -1020;
+    opacity: 0;
+  }
+}
+
+@keyframes wansny-trail-travel-2 {
+  0% {
+    stroke-dasharray: 160 1000;
+    stroke-dashoffset: 180;
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.88;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  100% {
+    stroke-dasharray: 160 1000;
+    stroke-dashoffset: -1020;
+    opacity: 0;
+  }
+}
+
+@keyframes wansny-trail-travel-3 {
+  0% {
+    stroke-dasharray: 140 1000;
+    stroke-dashoffset: 160;
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.82;
+  }
+  82% {
+    opacity: 0.72;
+  }
+  100% {
+    stroke-dasharray: 140 1000;
+    stroke-dashoffset: -1020;
+    opacity: 0;
+  }
+}
+
+@keyframes wansny-curved-wave-drift {
+  0%, 100% {
+    transform: translate3d(-1.5%, 0, 0) scale(1.03);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(1.5%, -10px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes wansny-ember-life {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.6);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.78;
+  }
+  64% {
+    opacity: 0.56;
+  }
+  100% {
+    transform: translate3d(12px, -34px, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes wansny-life-pulse {
+  0%, 62%, 100% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+  74% {
+    opacity: 0.9;
+  }
+  94% {
+    transform: scale(1.52);
+    opacity: 0;
+  }
+}
+
+@keyframes wansny-life-pulse-ring {
+  0%, 62%, 100% {
+    transform: scale(0.78);
+    opacity: 0;
+  }
+  72% {
+    opacity: 0.55;
+  }
+  96% {
+    transform: scale(1.68);
+    opacity: 0;
+  }
+}
+
+@keyframes wansny-reflection-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-14deg) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(48px, 34px, 0) rotate(-8deg) scale(1.09);
+    opacity: 0.85;
+  }
+}
+
+@keyframes wansny-reflection-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(12deg) scale(1);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translate3d(-44px, -28px, 0) rotate(6deg) scale(1.08);
+    opacity: 0.78;
+  }
+}
+
+.wansny-light-trail-1 {
+  animation: wansny-trail-travel-1 21s linear infinite;
+  animation-delay: -3s;
+  will-change: stroke-dashoffset, opacity;
+}
+
+.wansny-light-trail-2 {
+  animation: wansny-trail-travel-2 27s linear infinite;
+  animation-delay: -11s;
+  will-change: stroke-dashoffset, opacity;
+}
+
+.wansny-light-trail-3 {
+  animation: wansny-trail-travel-3 33s linear infinite;
+  animation-delay: -19s;
+  will-change: stroke-dashoffset, opacity;
+}
+
+.wansny-curved-wave-1 {
+  animation: wansny-curved-wave-drift 28s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-glow-ember {
+  animation: wansny-ember-life 13s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-life-pulse {
+  animation: wansny-life-pulse 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-life-pulse-ring {
+  animation: wansny-life-pulse-ring 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-reflection-a {
+  animation: wansny-reflection-drift-a 26s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.wansny-reflection-b {
+  animation: wansny-reflection-drift-b 31s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.orb-breathe {
+  animation: wansny-breathe 4.4s ease-in-out infinite;
+}
+
+.orb-ripple {
+  animation: wansny-ripple 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Official logo seamless warm cream blend */
+.wansny-logo-blend {
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wansny-orb-a,
+  .wansny-orb-b,
+  .wansny-orb-c,
+  .wansny-orb-d,
+  .wansny-wave-layer-1,
+  .wansny-wave-layer-2,
+  .wansny-ribbon-1,
+  .wansny-ribbon-2,
+  .wansny-light-sweep,
+  .wansny-light-glow,
+  .wansny-leaf-a,
+  .wansny-leaf-b,
+  .wansny-particle-a,
+  .wansny-particle-b,
+  .wansny-light-trail-1,
+  .wansny-light-trail-2,
+  .wansny-light-trail-3,
+  .wansny-curved-wave-1,
+  .wansny-glow-ember,
+  .wansny-life-pulse,
+  .wansny-life-pulse-ring,
+  .wansny-reflection-a,
+  .wansny-reflection-b,
+  .orb-breathe,
+  .orb-ripple {
+    animation: none !important;
+    will-change: auto !important;
+  }
+  .wansny-light-sweep,
+  .wansny-light-trail-1,
+  .wansny-light-trail-2,
+  .wansny-light-trail-3,
+  .wansny-glow-ember,
+  .wansny-life-pulse,
+  .wansny-life-pulse-ring {
+    opacity: 0 !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Refined accessible scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #fff8ef;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(245, 130, 32, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 106, 10, 0.48);
+}
