@@ -23,9 +23,12 @@ import { FamilyDashboard } from './components/FamilyDashboard';
 import { VoiceStudioView } from './components/VoiceStudioView';
 import { TestingCenterView } from './components/TestingCenterView';
 import { SettingsView } from './components/SettingsView';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineBanner } from './components/OfflineBanner';
 import { useVoiceCompanion } from './hooks/useVoiceCompanion';
 import {
   auth,
+  formatFirebaseAuthError,
   signInWithGooglePopup,
   signOutUser,
   testFirestoreConnection,
@@ -178,7 +181,7 @@ export default function App() {
     try {
       await signInWithGooglePopup();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'تعذر تسجيل الدخول الآن.');
+      setAuthError(formatFirebaseAuthError(err));
     } finally {
       setAuthBusy(false);
     }
@@ -438,6 +441,9 @@ export default function App() {
                   </button>
                 );
               })}
+              <div className="mt-1 border-t border-[#263329]/8 pt-1">
+                <PWAInstallButton variant="menu" />
+              </div>
             </div>
           </div>
         )}
@@ -561,6 +567,7 @@ export default function App() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6">
           <span>ونسني.. سلامة وراحة وحياة — مشروع علمي للمؤانسة الذكية لكبار السن</span>
           <div className="flex items-center gap-5">
+            <PWAInstallButton variant="footer" />
             <button type="button" onClick={() => handleNavigate('studio')} className="cursor-pointer hover:text-[#263329]">
               استوديو الصوت
             </button>
@@ -599,6 +606,8 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      <OfflineBanner />
     </div>
   );
 }

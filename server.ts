@@ -204,12 +204,24 @@ const searchLiveKnowledgeDeclaration: FunctionDeclaration = {
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '10mb' }));
 
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
+});
+
+// 0. Health check for reverse proxies / hosting monitors
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({
+    status: 'ok',
+    service: 'wansny-server',
+    wsPath: '/api/live',
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0),
+    timestamp: new Date().toISOString(),
+  });
 });
 
 // 1. Honest Integration Status
@@ -952,11 +964,75 @@ app.get('/api/voices', async (_req: Request, res: Response) => {
   res.json({ voices: presets, liveConfigured: Boolean(process.env.GEMINI_API_KEY) });
 });
 
+function isAllowedWsOrigin(origin: string | undefined, hostHeader: string | undefined, forwardedHost: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    const parsedOrigin = new URL(origin);
+    const originHost = parsedOrigin.host.toLowerCase();
+    const candidates = new Set<string>();
+    if (hostHeader) candidates.add(hostHeader.toLowerCase());
+    if (forwardedHost) {
+      for (const h of forwardedHost.split(',')) {
+        const trimmed = h.trim().toLowerCase();
+        if (trimmed) candidates.add(trimmed);
+      }
+    }
+    if (process.env.ALLOWED_ORIGINS) {
+      for (const entry of process.env.ALLOWED_ORIGINS.split(',')) {
+        const trimmed = entry.trim();
+        if (!trimmed) continue;
+        try {
+          candidates.add(new URL(trimmed).host.toLowerCase());
+        } catch {
+          candidates.add(trimmed.toLowerCase());
+        }
+      }
+    }
+    return candidates.has(originHost);
+  } catch {
+    return false;
+  }
+}
+
 async function startServer() {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/api/live', maxPayload: 2 * 1024 * 1024 });
 
+  // Server-side heartbeat to keep reverse proxies / mobile networks from dropping idle sockets
+  const heartbeatInterval = setInterval(() => {
+    wss.clients.forEach((ws) => {
+      const ext = ws as WebSocket & { isAlive?: boolean };
+      if (ext.isAlive === false) {
+        ws.terminate();
+        return;
+      }
+      ext.isAlive = false;
+      try {
+        ws.ping();
+      } catch {
+        ws.terminate();
+      }
+    });
+  }, 25000);
+
+  wss.on('close', () => {
+    clearInterval(heartbeatInterval);
+  });
+
   wss.on('connection', (clientWs: WebSocket, req) => {
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    const fwdHost = typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : undefined;
+    if (!isAllowedWsOrigin(originHeader, req.headers.host, fwdHost)) {
+      clientWs.close(1008, 'Origin not allowed');
+      return;
+    }
+
+    const extWs = clientWs as WebSocket & { isAlive?: boolean };
+    extWs.isAlive = true;
+    clientWs.on('pong', () => {
+      extWs.isAlive = true;
+    });
+
     const reqUrl = new URL(req.url || '/api/live', `http://${req.headers.host || 'localhost'}`);
     const userName = (reqUrl.searchParams.get('userName') || '').slice(0, 60);
     const personalityParam = reqUrl.searchParams.get('personality');
@@ -1227,6 +1303,11 @@ async function startServer() {
     });
   });
 
+  // Return JSON 404 for unknown API paths instead of SPA HTML fallback
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API route not found.' });
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1237,8 +1318,21 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname);
     const clientDist = path.basename(distDir) === 'dist' ? distDir : path.resolve(__dirname, 'dist');
-    app.use(express.static(clientDist));
+    app.use(
+      express.static(clientDist, {
+        setHeaders: (res, filePath) => {
+          if (
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.webmanifest') ||
+            filePath.endsWith('index.html')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(clientDist, 'index.html'));
     });
   }

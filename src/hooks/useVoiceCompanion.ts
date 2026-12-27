@@ -82,6 +82,31 @@ function sanitizeSources(raw: unknown): GroundedSource[] {
   return out;
 }
 
+function resolveApiBaseUrl(): string {
+  const configured = import.meta.env?.VITE_API_BASE_URL;
+  if (typeof configured !== 'string' || !configured.trim()) return '';
+  try {
+    const parsed = new URL(configured.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin;
+    }
+  } catch {
+    // ignore invalid URL and fall back to same-origin
+  }
+  return '';
+}
+
+function resolveLiveWsUrl(params: URLSearchParams): string {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase) {
+    const parsed = new URL(apiBase);
+    const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${wsProtocol}//${parsed.host}/api/live?${params.toString()}`;
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${protocol}://${window.location.host}/api/live?${params.toString()}`;
+}
+
 export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCompanionReturn {
   const { userName, personality, voiceName, onSessionMessagesChange } = options;
 
@@ -116,6 +141,12 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
   const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
   const outputDecayRef = useRef<number | null>(null);
   const interruptedTimerRef = useRef<number | null>(null);
+  const connectTimeoutRef = useRef<number | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef<number>(0);
+  const manualStopRef = useRef<boolean>(false);
+  const fatalErrorRef = useRef<boolean>(false);
+  const startSessionRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     isMutedRef.current = isMuted;
@@ -334,6 +365,14 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
       window.clearTimeout(outputDecayRef.current);
       outputDecayRef.current = null;
     }
+    if (connectTimeoutRef.current) {
+      window.clearTimeout(connectTimeoutRef.current);
+      connectTimeoutRef.current = null;
+    }
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
 
     stopQueuedPlayback(false);
 
@@ -393,18 +432,29 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
   }, [stopQueuedPlayback]);
 
   const stopSession = useCallback(() => {
+    manualStopRef.current = true;
+    reconnectAttemptRef.current = 0;
+    fatalErrorRef.current = false;
     cleanupResources();
     setStateSynced('disconnected');
   }, [cleanupResources, setStateSynced]);
 
   const startSession = useCallback(async () => {
+    manualStopRef.current = false;
+    fatalErrorRef.current = false;
     cleanupResources();
     setErrorMessage(null);
-    setStateSynced('connecting', 'جاري طلب إذن الميكروفون وفتح الاتصال...');
+    setStateSynced(
+      'connecting',
+      reconnectAttemptRef.current > 0
+        ? `جاري إعادة الاتصال الصوتي (محاولة ${reconnectAttemptRef.current} من 3)...`
+        : 'جاري طلب إذن الميكروفون وفتح الاتصال...'
+    );
 
     // 1. Check real microphone availability
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       const msg = 'المتصفح لا يدعم الوصول للميكروفون مباشرة.';
+      fatalErrorRef.current = true;
       setErrorMessage(msg);
       setStateSynced('error', msg);
       return;
@@ -421,6 +471,7 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
         },
       });
     } catch (err) {
+      fatalErrorRef.current = true;
       const msg =
         err instanceof DOMException && err.name === 'NotAllowedError'
           ? 'تم رفض إذن الميكروفون. اسمح بالوصول من إعدادات المتصفح وجرّب تاني.'
@@ -430,8 +481,14 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
       return;
     }
 
+    // If the user ended the call while awaiting mic permission, release tracks immediately
+    if (manualStopRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+
     micStreamRef.current = stream;
-    setActiveSessionId(makeId('conv'));
+    setActiveSessionId((prev) => prev || makeId('conv'));
 
     // 2. Initialize Output AudioContext (24kHz) during user gesture
     const AudioCtx =
@@ -444,17 +501,33 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
       await outputCtx.resume().catch(() => {});
     }
 
-    // 3. Open WebSocket bridge to server (/api/live)
-    const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    // 3. Open WebSocket bridge to server (/api/live) with handshake timeout
     const params = new URLSearchParams({
       userName: userName || '',
       personality,
       voice: voiceName,
     });
-    const ws = new WebSocket(`${protocol}://${window.location.host}/api/live?${params.toString()}`);
+    const ws = new WebSocket(resolveLiveWsUrl(params));
     wsRef.current = ws;
 
+    connectTimeoutRef.current = window.setTimeout(() => {
+      if (wsRef.current === ws && ws.readyState === WebSocket.CONNECTING) {
+        try {
+          ws.close(4000, 'Connection timeout');
+        } catch {
+          // ignore
+        }
+        setErrorMessage('انتهت مهلة الاتصال بخادم الصوت. تأكد من تشغيل الخادم الصوتي وجرّب تاني.');
+        setStateSynced('error', 'تعذر الوصول إلى خادم الصوت.');
+      }
+    }, 15000);
+
     ws.onopen = () => {
+      if (connectTimeoutRef.current) {
+        window.clearTimeout(connectTimeoutRef.current);
+        connectTimeoutRef.current = null;
+      }
+      reconnectAttemptRef.current = 0;
       setIsConnected(true);
       // Measure real WebSocket RTT latency
       ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
@@ -570,6 +643,9 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
           return;
         }
         if (msg.type === 'error') {
+          if (msg.code === 'MISSING_API_KEY') {
+            fatalErrorRef.current = true;
+          }
           const text = msg.message || 'تعذر الاتصال بمحرك الصوت.';
           setErrorMessage(text);
           setStateSynced('error', text);
@@ -587,14 +663,54 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
     };
 
     ws.onerror = () => {
-      setErrorMessage('انقطع الاتصال بالخادم الصوتي. جرّب إعادة الاتصال.');
-      setStateSynced('error', 'انقطع الاتصال بالخادم الصوتي.');
+      if (connectTimeoutRef.current) {
+        window.clearTimeout(connectTimeoutRef.current);
+        connectTimeoutRef.current = null;
+      }
+      if (!manualStopRef.current && reconnectAttemptRef.current >= 3) {
+        setErrorMessage('انقطع الاتصال بالخادم الصوتي. تأكد من الإنترنت وتشغيل الخادم وجرّب تاني.');
+        setStateSynced('error', 'انقطع الاتصال بالخادم الصوتي.');
+      }
     };
 
-    ws.onclose = () => {
-      if (wsRef.current === ws) {
-        cleanupResources();
-        if (stateRef.current !== 'error' && stateRef.current !== 'idle') {
+    ws.onclose = (closeEvent) => {
+      if (wsRef.current !== ws) return;
+      const shouldRetry =
+        !manualStopRef.current &&
+        !fatalErrorRef.current &&
+        closeEvent.code !== 1000 &&
+        closeEvent.code !== 1008 &&
+        reconnectAttemptRef.current < 3;
+
+      cleanupResources();
+
+      if (shouldRetry) {
+        const nextAttempt = reconnectAttemptRef.current + 1;
+        reconnectAttemptRef.current = nextAttempt;
+        const delayMs = 1500 * Math.pow(2, nextAttempt - 1);
+        setStateSynced(
+          'connecting',
+          `انقطع الاتصال مؤقتاً، جاري إعادة المحاولة (${nextAttempt} من 3)...`
+        );
+        reconnectTimerRef.current = window.setTimeout(() => {
+          if (!manualStopRef.current) {
+            startSessionRef.current?.();
+          }
+        }, delayMs);
+        return;
+      }
+
+      reconnectAttemptRef.current = 0;
+      if (closeEvent.code === 1008) {
+        setErrorMessage('تم رفض اتصال الصوت من نطاق غير مُصرّح به (Origin).');
+        setStateSynced('error', 'تم رفض اتصال الصوت من هذا النطاق.');
+        return;
+      }
+      if (stateRef.current !== 'error' && stateRef.current !== 'idle') {
+        if (!manualStopRef.current && closeEvent.code !== 1000) {
+          setErrorMessage('انقطع الاتصال بالخادم الصوتي. تأكد من الإنترنت وتشغيل الخادم وجرّب تاني.');
+          setStateSynced('error', 'انقطع الاتصال بالخادم الصوتي.');
+        } else {
           setStateSynced('disconnected');
         }
       }
@@ -610,6 +726,10 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
     userName,
     voiceName,
   ]);
+
+  useEffect(() => {
+    startSessionRef.current = startSession;
+  }, [startSession]);
 
   // Mid-session live context update when name or tone changes
   useEffect(() => {
@@ -681,7 +801,7 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
 
       const t0 = Date.now();
       try {
-        const chatResp = await fetch('/api/companion/chat', {
+        const chatResp = await fetch(`${resolveApiBaseUrl()}/api/companion/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -713,7 +833,7 @@ export function useVoiceCompanion(options: UseVoiceCompanionOptions): UseVoiceCo
         setStateSynced('generating', 'بجهّز صوت ونسني...');
 
         // Request real Arabic WAV audio playback
-        const ttsResp = await fetch('/api/companion/tts', {
+        const ttsResp = await fetch(`${resolveApiBaseUrl()}/api/companion/tts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: replyText, voice: voiceName }),
