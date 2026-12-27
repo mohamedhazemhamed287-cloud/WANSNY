@@ -8,10 +8,15 @@
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
     "start": "NODE_ENV=production node dist/server.js",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "clean": "rm -rf dist server.js .wrangler",
+    "lint": "tsc --noEmit",
+    "cf:typecheck": "tsc -p tsconfig.worker.json --noEmit",
+    "cf:dev": "wrangler dev",
+    "cf:dry-run": "vite build && wrangler deploy --dry-run --outdir=.wrangler/dry-run",
+    "cf:deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/ws": "^8.18.2",
@@ -20,10 +25,12 @@
     "express": "^4.21.2",
     "firebase": "^13.5.1",
     "framer-motion": "^15.0.3",
+    "hono": "^5.0.6",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
+    "wrangler": "^4.177.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
